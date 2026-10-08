@@ -376,15 +376,15 @@ class PtvApiDebugForm extends FormBase {
     }
 
     if ($search_type === 'connection') {
-      $service_ids = $this->splitCsv((string) $form_state->getValue('service_ids'));
-      $channel_ids = $this->splitCsv((string) $form_state->getValue('channel_ids'));
+      $service_ids = (string) $form_state->getValue('service_ids');
+      $channel_ids = (string) $form_state->getValue('channel_ids');
 
       // API filter logic is OR: use either serviceContentIds or channelContentIds.
       if (!empty($service_ids)) {
         $params['serviceContentIds'] = $service_ids;
       }
       elseif (!empty($channel_ids)) {
-        $params['channelContentIds'] = $channel_ids;
+        $params['serviceChannelContentIds'] = $channel_ids;
       }
     }
 

@@ -70,12 +70,12 @@ class PtvServiceConnection extends ProcessPluginBase implements ContainerFactory
           'serviceContentIds' => $value
         ]);
         foreach ($connections as $connection) {
-          $r[] = ['channel_content_id' => $connection['channelContentId']];
+          $r[] = ['channel_content_id' => $connection['serviceChannelContentId']];
         }
         break;
       case 'service':
         $connections = $this->ptvClient->connectionSearch([
-          'channelContentIds' => $value
+          'serviceChannelContentIds' => $value
         ]);
         foreach ($connections as $connection) {
           $r[] = ['service_content_id' => $connection['serviceContentId']];
