@@ -27,6 +27,12 @@ class ParseMd extends ProcessPluginBase {
    * {@inheritdoc}
    */
   public function transform($value, MigrateExecutableInterface $migrate_executable, Row $row, $destination_property) {
-    return (new \Parsedown())->text($value);
+    if (!is_string($value) || $value === '') {
+      return $value;
+    }
+    // Collapse runs of blank lines (including whitespace-only lines and
+    // \r\n endings) into a single paragraph break.
+    $value = preg_replace('/\R(?:\h*\R)+/', "\n\n", trim($value));
+    return (new \Parsedown())->setSafeMode(TRUE)->text($value);
   }
 }
