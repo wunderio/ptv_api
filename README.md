@@ -69,6 +69,9 @@ Both support configurable search parameters, field mappings, language filtering,
 | `ptv_service_connection` | Resolves service ↔ channel connections from the PTV API. |
 | `ptv_get_city_name`      | Looks up city/area name for a postal code via geo WFS.   |
 | `parse_md`               | Converts Markdown text to HTML using Parsedown.          |
+| `ptv_ontology_term_name` | Converts ontology term URIs to names in a given language. |
+| `ptv_target_group_name`  | Converts target group codes to names in a given language. |
+| `ptv_service_class_name` | Converts service class codes to names in a given language. |
 
 ## Cache
 

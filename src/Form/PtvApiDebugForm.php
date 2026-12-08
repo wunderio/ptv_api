@@ -22,6 +22,11 @@ class PtvApiDebugForm extends FormBase {
   protected const PAGINATED_SEARCH_TYPES = ['services', 'channels', 'connection'];
 
   /**
+   * Search types that fetch a single item by content ID.
+   */
+  protected const SINGLE_SEARCH_TYPES = ['service', 'general_description'];
+
+  /**
    * PTV client service.
    */
   protected PtvClient $ptvClient;
@@ -70,7 +75,7 @@ class PtvApiDebugForm extends FormBase {
       }
 
       if ($auto_run && !empty($prefill['search_type'])) {
-        if ($prefill['search_type'] !== 'service' || !empty($prefill['content_id'])) {
+        if (!in_array($prefill['search_type'], self::SINGLE_SEARCH_TYPES, TRUE) || !empty($prefill['content_id'])) {
           $this->executeQuery($form_state);
         }
       }
@@ -81,6 +86,7 @@ class PtvApiDebugForm extends FormBase {
       '#title' => $this->t('Search type'),
       '#options' => [
         'service' => $this->t('Single service (by Content ID)'),
+        'general_description' => $this->t('Single general description (by Content ID)'),
         'services' => $this->t('Services'),
         'channels' => $this->t('Service channels'),
         'connection' => $this->t('Connections'),
@@ -142,12 +148,15 @@ class PtvApiDebugForm extends FormBase {
 
     $form['content_id'] = [
       '#type' => 'textfield',
-      '#title' => $this->t('Service content ID'),
-      '#description' => $this->t('Required UUID for GET /api/v12/service/{contentId}, e.g. 123e4567-e89b-12d3-a456-426614174000.'),
+      '#title' => $this->t('Content ID'),
+      '#description' => $this->t('Required UUID for GET /api/v12/service/{contentId} or /api/v12/general-description/{contentId}, e.g. 123e4567-e89b-12d3-a456-426614174000. A service shows its general description in generalDescriptionContentId.'),
       '#default_value' => $form_state->getValue('content_id') ?? '',
       '#states' => [
         'visible' => [
-          ':input[name="search_type"]' => ['value' => 'service'],
+          ':input[name="search_type"]' => [
+            ['value' => 'service'],
+            ['value' => 'general_description'],
+          ],
         ],
       ],
     ];
@@ -254,13 +263,13 @@ class PtvApiDebugForm extends FormBase {
       }
     }
 
-    if ($search_type === 'service') {
+    if (in_array($search_type, self::SINGLE_SEARCH_TYPES, TRUE)) {
       $content_id = trim((string) $form_state->getValue('content_id'));
       if ($content_id === '') {
-        $form_state->setErrorByName('content_id', $this->t('Service content ID is required.'));
+        $form_state->setErrorByName('content_id', $this->t('Content ID is required.'));
       }
       elseif (!Uuid::isValid($content_id)) {
-        $form_state->setErrorByName('content_id', $this->t('Service content ID must be a valid UUID.'));
+        $form_state->setErrorByName('content_id', $this->t('Content ID must be a valid UUID.'));
       }
     }
 
@@ -306,6 +315,7 @@ class PtvApiDebugForm extends FormBase {
 
       $results = match ($search_type) {
         'service' => $this->ptvClient->getService($content_id),
+        'general_description' => $this->ptvClient->getGeneralDescription($content_id),
         'services' => $this->ptvClient->serviceSearch($params, $max_pages),
         'channels' => $this->ptvClient->serviceChannelSearch($params, $max_pages),
         'connection' => $this->ptvClient->connectionSearch($params, $max_pages),
@@ -321,7 +331,7 @@ class PtvApiDebugForm extends FormBase {
         'count' => $result_count,
         'ms' => $ms,
         'max_pages' => $is_paginated ? $max_pages : NULL,
-        'content_id' => $search_type === 'service' ? $content_id : NULL,
+        'content_id' => in_array($search_type, self::SINGLE_SEARCH_TYPES, TRUE) ? $content_id : NULL,
         'organization_id' => in_array($search_type, ['services', 'channels'], TRUE) && $organization_id !== '' ? $organization_id : NULL,
       ]);
 
@@ -329,7 +339,7 @@ class PtvApiDebugForm extends FormBase {
         'type' => $search_type,
         'count' => $result_count,
         'max_pages' => $is_paginated ? $max_pages : '-',
-        'content_id' => $search_type === 'service' ? $content_id : 'N/A',
+        'content_id' => in_array($search_type, self::SINGLE_SEARCH_TYPES, TRUE) ? $content_id : 'N/A',
         'organization_id' => in_array($search_type, ['services', 'channels'], TRUE) ? $organization_id : 'N/A',
       ]);
     }
@@ -402,7 +412,7 @@ class PtvApiDebugForm extends FormBase {
    * Count logical results for metadata display.
    */
   protected function countResults(string $search_type, array $results): int {
-    if ($search_type === 'service') {
+    if (in_array($search_type, self::SINGLE_SEARCH_TYPES, TRUE)) {
       return empty($results) ? 0 : 1;
     }
     return count($results);
