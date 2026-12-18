@@ -44,7 +44,15 @@ The `ptv_api.client` service (`PtvClient`) handles all communication with the PT
 
 - Authenticated requests using an API key managed by the Key module.
 - Automatic pagination for search endpoints.
+  - Service, service channel and connection searches are pinned to one
+    `snapshotAtTimestamp` (request time minus 60 s, UTC), so all pages come
+    from the same point in time. Pass `snapshotAtTimestamp` in the params
+    (e.g. migration source `parameters`) to override it.
+  - A failed page throws an exception instead of returning a partial list,
+    so `drush migrate:import --sync` never rolls back items because of an
+    API error.
 - Response caching (4-hour TTL by default) via a dedicated cache bin (`ptv_bin`).
+  Failed requests are not cached.
 - Service search, service channel search, and connection search.
 - Postal code lookups via the Finnish national geo WFS service (`geo.stat.fi`).
   - This will be removed when we get post offices to offical end point.

@@ -27,6 +27,15 @@ class PtvClient {
   const MAX_PAGES_HARD_LIMIT = 500;
 
   /**
+   * Seconds the default snapshot time is kept behind the request time.
+   *
+   * Keeps the snapshot safely in the past even if our clock runs slightly
+   * ahead of the PTV servers. Content published within this window is picked
+   * up by the next run.
+   */
+  const SNAPSHOT_SAFETY_MARGIN = 60;
+
+  /**
    * Available base URI options keyed by URI.
    */
   const BASE_URI_OPTIONS = [
@@ -99,7 +108,7 @@ class PtvClient {
    *   Maximum number of pages to fetch. NULL for all (up to hard limit).
    */
   public function serviceSearch(array $params, ?int $maxPages = NULL): array {
-    return $this->paginatedCalls('service/search', $params, $maxPages);
+    return $this->paginatedCalls('service/search', $this->withSnapshot($params), $maxPages);
   }
 
   /**
@@ -111,7 +120,7 @@ class PtvClient {
    *   Maximum number of pages to fetch. NULL for all (up to hard limit).
    */
   public function serviceChannelSearch(array $params, ?int $maxPages = NULL): array {
-    return $this->paginatedCalls('service-channel/search', $params, $maxPages);
+    return $this->paginatedCalls('service-channel/search', $this->withSnapshot($params), $maxPages);
   }
 
   /**
@@ -123,7 +132,36 @@ class PtvClient {
    *   Maximum number of pages to fetch. NULL for all (up to hard limit).
    */
   public function connectionSearch(array $params, ?int $maxPages = NULL): array {
-    return $this->paginatedCalls('connection/search', $params, $maxPages);
+    return $this->paginatedCalls('connection/search', $this->withSnapshot($params), $maxPages);
+  }
+
+  /**
+   * Pins search params to a single point in time.
+   *
+   * PTV paging is not stable while content is archived or restored between
+   * page requests: items can be returned twice or skipped. A skipped item is
+   * rolled back by `drush migrate:import --sync`. Fetching every page with
+   * the same snapshotAtTimestamp returns a consistent result set.
+   *
+   * The default snapshot is derived from the request time, so it is the same
+   * for every call in one PHP process (count, --sync pre-pass and import of a
+   * drush command) and those calls share cached pages. A caller-supplied
+   * snapshotAtTimestamp is kept as is.
+   *
+   * Only use for endpoints that support snapshotAtTimestamp (service,
+   * service-channel and connection search; not postal-codes).
+   *
+   * @param array $params
+   *   The query parameters.
+   *
+   * @return array
+   *   The query parameters with snapshotAtTimestamp set.
+   *
+   * @see https://docs.palvelutietovaranto.suomi.fi/api-documentation/v12/
+   */
+  protected function withSnapshot(array $params): array {
+    $params['snapshotAtTimestamp'] ??= gmdate('Y-m-d\TH:i:s\Z', $this->time->getRequestTime() - self::SNAPSHOT_SAFETY_MARGIN);
+    return $params;
   }
 
   /**
@@ -242,6 +280,10 @@ class PtvClient {
    *   Optional cap on the number of pages to fetch. When NULL, the hard
    *   limit (self::MAX_PAGES_HARD_LIMIT) is used to prevent runaway loops
    *   when callers pass empty/unfiltered queries.
+   *
+   * @throws \RuntimeException
+   *   When a page request fails. Returning a partial list instead would make
+   *   `drush migrate:import --sync` roll back every item on the missing pages.
    */
   protected function paginatedCalls(string $url, array $params, ?int $maxPages = NULL): array {
     $params['page'] = $params['page'] ?? 0;
@@ -263,8 +305,18 @@ class PtvClient {
       // PTV expects array parameters as repeated keys (uris=a&uris=b), not
       // PHP style (uris[0]=a), which it silently ignores.
       $call = $this->cachedPtvRequest('GET', $url, ['query' => Query::build($params)]);
-      $items = [...$items, ...($call['items'] ?? [])];
-      $total_pages = $call['totalPages'] ?? 1;
+      // totalPages and items are required in every PTV paginated response,
+      // so their absence means the request failed.
+      if (!isset($call['totalPages'], $call['items'])) {
+        throw new \RuntimeException(sprintf(
+          'PTV paginated call to %s failed on page %d (params: %s).',
+          $url,
+          $params['page'],
+          Json::encode($params),
+        ));
+      }
+      $items = [...$items, ...$call['items']];
+      $total_pages = $call['totalPages'];
       $pages_fetched++;
     }
 
@@ -334,14 +386,14 @@ class PtvClient {
       return $cached->data;
     }
 
-    $data = [];
-
     try {
       $response = $this->httpClient->request($method, $url, $options);
       $data = Json::decode($response->getBody(), TRUE) ?? [];
     }
     catch (RequestException $e) {
       $this->logger->error($e);
+      // Do not cache failures, so the next call retries the request.
+      return [];
     }
 
     $expire = $this->time->getCurrentTime() + $ttl;
