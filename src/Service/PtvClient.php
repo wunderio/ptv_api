@@ -228,6 +228,30 @@ class PtvClient {
   }
 
   /**
+   * Fetches all region codes.
+   *
+   * @return array
+   *   Region items keyed by code. Each item has 'code', 'isValid',
+   *   'name' (keyed by language) and 'municipalities' (municipality codes).
+   *   https://docs.palvelutietovaranto.suomi.fi/api-documentation/v12/#tag/region-codes/GET/api/v12/region-codes
+   */
+  public function getRegionCodes(): array {
+    return array_column($this->paginatedCalls('region-codes', []), NULL, 'code');
+  }
+
+  /**
+   * Fetches all municipality codes.
+   *
+   * @return array
+   *   Municipality items keyed by code. Each item has 'code', 'isValid' and
+   *   'name' (keyed by language).
+   *   https://docs.palvelutietovaranto.suomi.fi/api-documentation/v12/#tag/municipality-codes/GET/api/v12/municipality-codes
+   */
+  public function getMunicipalityCodes(): array {
+    return array_column($this->paginatedCalls('municipality-codes', []), NULL, 'code');
+  }
+
+  /**
    * Fetch a single service by content ID.
    *
    * @param string $content_id

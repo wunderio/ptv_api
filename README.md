@@ -54,6 +54,8 @@ The `ptv_api.client` service (`PtvClient`) handles all communication with the PT
 - Response caching (4-hour TTL by default) via a dedicated cache bin (`ptv_bin`).
   Failed requests are not cached.
 - Service search, service channel search, and connection search.
+- Region and municipality code lists with names in all PTV languages
+  (`getRegionCodes()`, `getMunicipalityCodes()`).
 - Postal code lookups via the Finnish national geo WFS service (`geo.stat.fi`).
   - This will be removed when we get post offices to offical end point.
 
